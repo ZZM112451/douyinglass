@@ -1,0 +1,331 @@
+name: DouyinGlass Release & Sync
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '目标标签（如 v1.2.0、v1.2.0-rc.1 或 release/v1.2.0）'
+        required: true
+        default: 'v1.2.0'
+        type: string
+      prerelease_only:
+        description: '仅修改 Release 的 prerelease 状态（跳过编译、附件与正文更新）'
+        required: false
+        default: false
+        type: boolean
+      target_prerelease:
+        description: 'prerelease_only 模式下的目标状态（true=预发布，false=正式版）'
+        required: false
+        default: true
+        type: boolean
+      metadata_only:
+        description: '仅刷新 Release 文案与预发布状态（跳过 Gradle 编译与换包）'
+        required: false
+        default: false
+        type: boolean
+      force_replace:
+        description: '重编模式下覆盖已存在的同名 Release 附件、正文与状态'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.event_name == 'push' || (inputs.prerelease_only == false && inputs.metadata_only == false)
+    runs-on: ubuntu-latest
+    outputs:
+      target_tag: ${{ steps.tag_ctx.outputs.tag }}
+      is_prerelease: ${{ steps.tag_meta.outputs.is_prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve target tag
+        id: tag_ctx
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.release_tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          test -n "$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Detect prerelease tag
+        id: tag_meta
+        env:
+          TAG_NAME: ${{ steps.tag_ctx.outputs.tag }}
+        run: |
+          if echo "$TAG_NAME" | grep -qiE '(rc|beta)'; then
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Decode signing keystore
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keystore"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore/release.jks"
+          test -s "$RUNNER_TEMP/keystore/release.jks"
+
+      - name: Build Release APK (signed)
+        env:
+          RELEASE_STORE_FILE: ${{ runner.temp }}/keystore/release.jks
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keystore"
+
+      - name: Generate SHA256 checksum
+        run: |
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_PATH"
+          sha256sum "$APK_PATH" | awk '{print $1 "  app-release.apk"}' > "${APK_PATH}.sha256"
+          cat "${APK_PATH}.sha256"
+
+      - name: Upload APK artifacts for release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-apk-${{ steps.tag_ctx.outputs.tag }}
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk.sha256
+          retention-days: 1
+
+  sync-release:
+    needs: build
+    if: >-
+      always() && (
+        needs.build.result == 'success' ||
+        (github.event_name == 'workflow_dispatch' && (inputs.prerelease_only == true || inputs.metadata_only == true))
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate manual dispatch inputs
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          PRE_ONLY: ${{ inputs.prerelease_only }}
+          METADATA_ONLY: ${{ inputs.metadata_only }}
+          FORCE_REPLACE: ${{ inputs.force_replace }}
+        run: |
+          if [ "$PRE_ONLY" = "true" ] && [ "$FORCE_REPLACE" = "true" ]; then
+            echo "::error::参数冲突：prerelease_only 与 force_replace 不能同时为 true。请只保留其一后重新运行。"
+            exit 1
+          fi
+          if [ "$METADATA_ONLY" = "true" ] && [ "$FORCE_REPLACE" = "true" ]; then
+            echo "::error::参数冲突：metadata_only 与 force_replace 不能同时为 true。"
+            exit 1
+          fi
+
+      - name: Verify remote tag and release exist (metadata/prerelease modes)
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          (inputs.prerelease_only == true || inputs.metadata_only == true)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ inputs.release_tag }}
+        run: |
+          if [ -z "$TAG_NAME" ]; then
+            echo "::error::未填写 release_tag，无法执行 prerelease_only 或 metadata_only。"
+            exit 1
+          fi
+
+          MATCHED=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/${TAG_NAME}" \
+            --jq '.[] | select(.ref == "refs/tags/'"${TAG_NAME}"'") | .ref' 2>/dev/null || true)
+
+          if [ -z "$MATCHED" ]; then
+            echo "::error::远端不存在精确匹配的 Tag '${TAG_NAME}'。"
+            exit 1
+          fi
+
+          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "::error::Tag '${TAG_NAME}' 已存在，但尚未创建对应的 GitHub Release。请先完成一次完整构建发布。"
+            exit 1
+          fi
+
+      - name: Resolve tag and prerelease flag
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_PRE_ONLY: ${{ inputs.prerelease_only }}
+          INPUT_TARGET_PRE: ${{ inputs.target_prerelease }}
+          REF_NAME: ${{ github.ref_name }}
+          BUILD_TAG: ${{ needs.build.outputs.target_tag }}
+          BUILD_PRE: ${{ needs.build.outputs.is_prerelease }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+            if [ "$INPUT_PRE_ONLY" = "true" ]; then
+              PRE="$INPUT_TARGET_PRE"
+            elif echo "$TAG" | grep -qiE '(rc|beta)'; then
+              PRE="true"
+            else
+              PRE="false"
+            fi
+          else
+            TAG="${BUILD_TAG:-$REF_NAME}"
+            if echo "$TAG" | grep -qiE '(rc|beta)'; then
+              PRE="true"
+            else
+              PRE="${BUILD_PRE:-false}"
+            fi
+          fi
+          test -n "$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$PRE" >> "$GITHUB_OUTPUT"
+
+      - name: Toggle prerelease flag only (keep assets and body)
+        if: github.event_name == 'workflow_dispatch' && inputs.prerelease_only == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          TARGET_PRE: ${{ steps.meta.outputs.is_prerelease }}
+        run: |
+          REL_ID=$(gh release view "$TAG_NAME" --json databaseId --jq '.databaseId')
+          test -n "$REL_ID"
+
+          if [ "$TARGET_PRE" = "true" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${REL_ID}" \
+              -F prerelease=true \
+              -F draft=false
+          else
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${REL_ID}" \
+              -F prerelease=false \
+              -F draft=false \
+              -F make_latest=true
+          fi
+
+      - name: Download built APK artifacts (when build ran)
+        if: needs.build.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: signed-apk-${{ steps.meta.outputs.tag }}
+          path: release-assets
+
+      - name: Build release notes with trailing checksum
+        if: github.event_name != 'workflow_dispatch' || inputs.prerelease_only == false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          METADATA_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.metadata_only == true }}
+        run: |
+          SHA256_VAL=""
+          if [ -f "release-assets/app-release.apk.sha256" ]; then
+            SHA256_VAL=$(awk '{print $1}' release-assets/app-release.apk.sha256)
+          elif [ "$METADATA_ONLY" = "true" ] && gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release download "$TAG_NAME" -p "app-release.apk.sha256" -D /tmp/existing-sha >/dev/null 2>&1 || true
+            if [ -f "/tmp/existing-sha/app-release.apk.sha256" ]; then
+              SHA256_VAL=$(awk '{print $1}' /tmp/existing-sha/app-release.apk.sha256)
+            fi
+          fi
+
+          AUTO_BODY=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="$TAG_NAME" \
+            --jq '.body' || true)
+
+          {
+            printf '%s\n' "$AUTO_BODY"
+            if [ -n "$SHA256_VAL" ]; then
+              cat <<EOF
+
+---
+## SHA-256 校验
+- 文件：\`app-release.apk\`
+- 哈希：\`$SHA256_VAL\`
+- 校验命令（Linux/macOS）：\`sha256sum -c app-release.apk.sha256\`
+EOF
+            fi
+          } > "$RUNNER_TEMP/release_body.md"
+
+      - name: Metadata-only sync (no rebuild, keep assets)
+        if: github.event_name == 'workflow_dispatch' && inputs.prerelease_only == false && inputs.metadata_only == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+        run: |
+          gh release edit "$TAG_NAME" --notes-file "$RUNNER_TEMP/release_body.md"
+          REL_ID=$(gh release view "$TAG_NAME" --json databaseId --jq '.databaseId')
+
+          if [ "$IS_PRERELEASE" = "false" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${REL_ID}" \
+              -F prerelease=false \
+              -F draft=false \
+              -F make_latest=true
+          else
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${REL_ID}" \
+              -F prerelease=true \
+              -F draft=false
+          fi
+
+      - name: Force replace assets, body, and prerelease status (rebuild mode)
+        if: >-
+          needs.build.result == 'success' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.prerelease_only == false &&
+          inputs.metadata_only == false &&
+          inputs.force_replace == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+        run: |
+          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            exit 0
+          fi
+
+          ASSETS_LIST=$(gh release view "$TAG_NAME" --json assets --jq '.assets[].name')
+          for asset in app-release.apk app-release.apk.sha256; do
+            if printf '%s\n' "$ASSETS_LIST" | grep -Fxq "$asset"; then
+              gh release delete-asset "$TAG_NAME" "$asset" --yes
+            fi
+          done
+
+          gh release edit "$TAG_NAME" --notes-file "$RUNNER_TEMP/release_body.md"
+          REL_ID=$(gh release view "$TAG_NAME" --json databaseId --jq '.databaseId')
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${REL_ID}" \
+            -F prerelease="$IS_PRERELEASE" \
+            -F draft=false
+
+      - name: Publish signed APK and checksum (when build ran)
+        if: needs.build.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.prerelease_only == false)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: DouyinGlass ${{ steps.meta.outputs.tag }}
+          body_path: ${{ runner.temp }}/release_body.md
+          draft: false
+          prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/app-release.apk
+            release-assets/app-release.apk.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
