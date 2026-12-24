@@ -302,7 +302,7 @@ public class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView logo = text("◉ 耳机时光", 17, Color.WHITE, true);
+        TextView logo = text("◉ Echotime", 17, Color.WHITE, true);
         logo.setLetterSpacing(0.08f);
         header.addView(logo, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -700,10 +700,10 @@ public class MainActivity extends Activity {
 
         more.addView(sectionTitle("ABOUT", "关于"));
         LinearLayout aboutCard = card();
-        aboutCard.addView(text("耳机时光 v6.1", 16, Color.WHITE, true));
+        aboutCard.addView(text("Echotime v6.2", 16, Color.WHITE, true));
         TextView about = text("自动识别耳机连接并记录聆听时长，数据只存在你的手机里，不上传、不联网。"
                 + "\n\n为防华为系统杀后台，请把本应用电池设为「不限制」，并允许自启动与后台活动。"
-                + "\n\n长按桌面空白处可添加「耳机时光 · 今日」小部件。",
+                + "\n\n长按桌面空白处可添加「Echotime · 今日」小部件。",
                 13, MUTED, false);
         about.setPadding(0, dp(8), 0, 0);
         about.setLineSpacing(0, 1.4f);
@@ -1737,7 +1737,7 @@ public class MainActivity extends Activity {
             values.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name);
             values.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png");
             values.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,
-                    "Pictures/耳机时光");
+                    "Pictures/Echotime");
             values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 1);
             android.net.Uri uri = getContentResolver().insert(
                     android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
@@ -1844,7 +1844,7 @@ public class MainActivity extends Activity {
         for (Map.Entry<String, Long> e : byDevice.entrySet()) {
             sb.append("· ").append(e.getKey()).append("：").append(fmtHM(e.getValue())).append("\n");
         }
-        sb.append("— 来自「耳机时光」");
+        sb.append("— 来自「Echotime」");
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_TEXT, sb.toString());
@@ -1856,7 +1856,7 @@ public class MainActivity extends Activity {
                 .getString("sessions", "[]");
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "耳机时光数据备份");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Echotime数据备份");
         send.putExtra(Intent.EXTRA_TEXT, json);
         startActivity(Intent.createChooser(send, "备份耳机数据"));
     }
@@ -2082,7 +2082,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Root 增强模块（预留）")
                 .setMessage("当前状态：未启用，也不需要启用。\n\n"
-                        + "耳机时光的全部核心功能——连接监测、实际出声采样、统计、提醒、"
+                        + "Echotime的全部核心功能——连接监测、实际出声采样、统计、提醒、"
                         + "诊断与备份——都无需 Root、无需联网、数据只存本机。\n\n"
                         + "这里预留给未来的可选增强（例如更细的音频路由信息）。"
                         + "即使将来提供，也会是可选项，不影响无 Root 使用。")
@@ -2140,7 +2140,7 @@ public class MainActivity extends Activity {
     private void exportCsv() {
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "耳机时光 · 使用时长记录");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Echotime · 使用时长记录");
         send.putExtra(Intent.EXTRA_TEXT, Store.exportCsv(this));
         startActivity(Intent.createChooser(send, "导出耳机记录"));
     }

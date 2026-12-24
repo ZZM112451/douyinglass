@@ -31,6 +31,9 @@ if [ ! -x "$BT/aapt2" ]; then
 fi
 ANDROID_JAR="$SDK/platforms/android-34/android.jar"
 
+mkdir -p app/res/mipmap-xxxhdpi
+base64 -d app/icon.b64 > app/res/mipmap-xxxhdpi/ic_launcher.png
+cp app/res/mipmap-xxxhdpi/ic_launcher.png app/res/mipmap-xxxhdpi/ic_launcher_round.png
 rm -rf build && mkdir -p build/classes build/dex build/res
 "$BT/aapt2" compile --dir app/res -o build/res.zip
 "$BT/aapt2" link -o build/base.apk -I "$ANDROID_JAR" \

@@ -69,7 +69,7 @@ public class ReportImage {
         p.setTextSize(34);
         p.setColor(Color.WHITE);
         p.setTextAlign(Paint.Align.LEFT);
-        c.drawText("◉ 耳机时光", 72, 110, p);
+        c.drawText("◉ Echotime", 72, 110, p);
         p.setTypeface(regular);
         p.setTextSize(30);
         p.setColor(Color.argb(180, 220, 224, 240));
@@ -201,7 +201,7 @@ public class ReportImage {
         p.setTextAlign(Paint.Align.CENTER);
         p.setTextSize(26);
         p.setColor(Color.argb(140, 220, 224, 240));
-        c.drawText("耳机时光 · 自动统计", cx, h - 48, p);
+        c.drawText("Echotime · 自动统计", cx, h - 48, p);
         return bmp;
     }
 

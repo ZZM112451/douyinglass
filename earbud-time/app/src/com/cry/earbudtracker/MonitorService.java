@@ -278,7 +278,7 @@ public class MonitorService extends Service {
                     long ms = Store.totalMillis(this, Store.startOfToday(),
                             System.currentTimeMillis());
                     notifyText(6, "今日聆听小结：共 " + Store.fmtDuration(ms)
-                            + "，打开耳机时光看完整报告。");
+                            + "，打开Echotime看完整报告。");
                 }
                 if (cal.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.SUNDAY
                         && hour == 20 && minute < 5
@@ -438,7 +438,7 @@ public class MonitorService extends Service {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null && nm.getNotificationChannel(CHANNEL) == null) {
                 NotificationChannel ch = new NotificationChannel(
-                        CHANNEL, "耳机时光", NotificationManager.IMPORTANCE_LOW);
+                        CHANNEL, "Echotime", NotificationManager.IMPORTANCE_LOW);
                 ch.setDescription("自动识别并记录耳机使用时长");
                 nm.createNotificationChannel(ch);
             }
@@ -453,7 +453,7 @@ public class MonitorService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL)
                 : new Notification.Builder(this);
-        return b.setContentTitle("耳机时光 · 自动记录中")
+        return b.setContentTitle("Echotime · 自动记录中")
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.stat_sys_headset)
                 .setContentIntent(pi)

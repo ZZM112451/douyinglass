@@ -9,7 +9,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="◉ 耳机时光 · 今日"
+        android:text="◉ Echotime · 今日"
         android:textColor="#B9BEE0"
         android:textSize="12sp" />
 
