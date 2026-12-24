@@ -36,6 +36,9 @@ jobs:
           [ -f "$ANDROID_JAR" ] || ANDROID_JAR="$(ls "$SDK"/platforms/*/android.jar | sort -V | tail -1)"
           echo "build-tools: $BT"
           echo "android.jar: $ANDROID_JAR"
+          mkdir -p app/res/mipmap-xxxhdpi
+          base64 -d app/icon.b64 > app/res/mipmap-xxxhdpi/ic_launcher.png
+          cp app/res/mipmap-xxxhdpi/ic_launcher.png app/res/mipmap-xxxhdpi/ic_launcher_round.png
           rm -rf build && mkdir -p build/classes build/dex
           "$BT/aapt2" compile --dir app/res -o build/res.zip
           "$BT/aapt2" link -o build/base.apk -I "$ANDROID_JAR" \
