@@ -1,0 +1,7 @@
+tools/
+build/
+*.apk
+*.idsig
+keystore.jks
+*.jks
+.DS_Store
