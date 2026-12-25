@@ -18,7 +18,7 @@ import android.view.View;
  */
 public class AuroraView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private int palette = 0; // 0紫夜 1青冥 2落日 3墨绿
+    private int palette = 0; // 0紫夜 1青冥 2落日 3墨绿 4圣诞夜 5雪夜
 
     public AuroraView(Context c) {
         super(c);
@@ -48,6 +48,16 @@ public class AuroraView extends View {
                         Color.argb(145, 24, 140, 95), Color.argb(125, 18, 170, 145),
                         Color.argb(75, 30, 100, 90),
                         Color.argb(90, 120, 235, 180), Color.argb(70, 70, 200, 160)};
+            case 4: // 圣诞夜：深松绿底，雾金与克制的暗红，不做亮红亮绿
+                return new int[]{Color.rgb(7, 22, 18), Color.rgb(5, 10, 12),
+                        Color.argb(150, 22, 105, 72), Color.argb(120, 190, 138, 62),
+                        Color.argb(82, 128, 42, 52),
+                        Color.argb(92, 238, 196, 118), Color.argb(66, 96, 190, 150)};
+            case 5: // 雪夜：冷灰蓝与银白，低饱和
+                return new int[]{Color.rgb(13, 20, 34), Color.rgb(6, 9, 18),
+                        Color.argb(145, 72, 112, 168), Color.argb(118, 132, 172, 205),
+                        Color.argb(78, 88, 104, 168),
+                        Color.argb(88, 205, 226, 248), Color.argb(64, 126, 168, 224)};
             default: // 紫夜
                 return new int[]{Color.rgb(14, 12, 34), Color.rgb(5, 6, 14),
                         Color.argb(160, 96, 64, 200), Color.argb(135, 20, 120, 140),
