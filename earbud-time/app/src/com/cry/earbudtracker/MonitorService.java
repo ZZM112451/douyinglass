@@ -25,6 +25,7 @@ public class MonitorService extends Service {
     private String lastScannedDevice = null;
     private boolean firstScanDone = false;
     private long lastHighVolumeNotify = 0;
+    private long lastPollAt = 0;
     private int lastVolumePct = -1;
     private static final String CHANNEL = "earbud_monitor";
     private static final int NOTIF_ID = 1;
@@ -210,7 +211,7 @@ public class MonitorService extends Service {
     private void pollAudioActivity() {
         try {
             String device = Store.currentDevice(this);
-            if (device == null || audioManager == null) return;
+            if (audioManager == null) return;
             int mode = audioManager.getMode();
             boolean inCall = mode == AudioManager.MODE_IN_CALL
                     || mode == AudioManager.MODE_IN_COMMUNICATION;
@@ -219,13 +220,41 @@ public class MonitorService extends Service {
                 music = audioManager.isMusicActive();
             } catch (Exception ignored) {
             }
+            if (!music) {
+                // Some OEM builds under-report isMusicActive() for Bluetooth
+                // playback; active playback configurations are more reliable.
+                try {
+                    java.util.List<android.media.AudioPlaybackConfiguration> configs =
+                            audioManager.getActivePlaybackConfigurations();
+                    for (android.media.AudioPlaybackConfiguration cfg : configs) {
+                        int usage = cfg.getAudioAttributes().getUsage();
+                        if (usage == android.media.AudioAttributes.USAGE_MEDIA
+                                || usage == android.media.AudioAttributes.USAGE_GAME
+                                || usage == android.media.AudioAttributes.USAGE_UNKNOWN) {
+                            music = true;
+                            break;
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            long nowMs = System.currentTimeMillis();
+            long delta = lastPollAt == 0 ? 5000
+                    : Math.min(15000, Math.max(1000, nowMs - lastPollAt));
+            lastPollAt = nowMs;
+            // Heartbeat so the UI/diagnosis can tell sampling is alive.
+            getSharedPreferences("earbud_data", MODE_PRIVATE).edit()
+                    .putLong("last_poll_at", nowMs)
+                    .putBoolean("last_music_active", music || inCall)
+                    .apply();
+            if (device == null) return;
             if (!inCall && !music) return;
             int stream = inCall ? AudioManager.STREAM_VOICE_CALL
                     : AudioManager.STREAM_MUSIC;
             int vol = audioManager.getStreamVolume(stream);
             int max = Math.max(1, audioManager.getStreamMaxVolume(stream));
             int pct = Math.round(100f * vol / max);
-            Store.addActive(this, device, inCall, 5000, pct);
+            Store.addActive(this, device, inCall, delta, pct);
             if (pct != lastVolumePct) {
                 lastVolumePct = pct;
                 Store.logVolume(this, pct);

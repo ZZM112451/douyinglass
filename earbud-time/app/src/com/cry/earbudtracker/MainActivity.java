@@ -157,6 +157,23 @@ public class MainActivity extends Activity {
     }
 
     /** Eario-style: 546h 10min / 19min / 45s */
+    private String pollStatusNote() {
+        try {
+            long last = getSharedPreferences("earbud_data", MODE_PRIVATE)
+                    .getLong("last_poll_at", 0);
+            if (last == 0) return "\n采样服务尚未运行，打开本页后开始采样。";
+            long agoMin = (System.currentTimeMillis() - last) / 60000;
+            if (agoMin >= 2) {
+                return "\n⚠ 采样已中断约 " + agoMin + " 分钟（多半被系统杀后台），"
+                        + "这段时间出声不会计入。请把 Echotime 电池设为「不限制」"
+                        + "并允许自启动/后台活动。";
+            }
+            return "\n采样服务运行中。";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     private String fmtHM(long ms) {
         long totalMin = ms / 60000;
         if (totalMin >= 60) return (totalMin / 60) + "h " + (totalMin % 60) + "min";
@@ -1274,7 +1291,8 @@ public class MainActivity extends Activity {
                 + " · 通话 " + fmtHM(todayCall) + "）。\n"
                 + "音量暴露估算 " + String.format(Locale.CHINA, "%.0f", exposure)
                 + " 单位（按音量百分比加权，非分贝，仅供参考）。\n"
-                + "每 5 秒采样一次估算，无法确认的时段不计入。");
+                + "每 5 秒采样一次估算，无法确认的时段不计入。"
+                + pollStatusNote());
 
         android.content.SharedPreferences rulePrefs =
                 getSharedPreferences("earbud_data", MODE_PRIVATE);
