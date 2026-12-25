@@ -208,6 +208,30 @@ public class MonitorService extends Service {
      * Media vs call is distinguished by audio mode; this is an estimate,
      * clearly labelled as such in the UI.
      */
+    static String routeName(android.media.AudioDeviceInfo di) {
+        String kind;
+        switch (di.getType()) {
+            case android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
+            case android.media.AudioDeviceInfo.TYPE_BLE_HEADSET:
+            case android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER:
+                kind = "蓝牙"; break;
+            case android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:
+                kind = "手机扬声器"; break;
+            case android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET:
+            case android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                kind = "有线耳机"; break;
+            case android.media.AudioDeviceInfo.TYPE_USB_HEADSET:
+            case android.media.AudioDeviceInfo.TYPE_USB_DEVICE:
+                kind = "USB"; break;
+            case android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE:
+                kind = "听筒"; break;
+            default:
+                kind = "其他输出"; break;
+        }
+        CharSequence name = di.getProductName();
+        return name == null || name.length() == 0 ? kind : kind + " · " + name;
+    }
+
     private void pollAudioActivity() {
         try {
             String device = Store.currentDevice(this);
@@ -220,23 +244,25 @@ public class MonitorService extends Service {
                 music = audioManager.isMusicActive();
             } catch (Exception ignored) {
             }
-            if (!music) {
-                // Some OEM builds under-report isMusicActive() for Bluetooth
-                // playback; active playback configurations are more reliable.
-                try {
-                    java.util.List<android.media.AudioPlaybackConfiguration> configs =
-                            audioManager.getActivePlaybackConfigurations();
-                    for (android.media.AudioPlaybackConfiguration cfg : configs) {
-                        int usage = cfg.getAudioAttributes().getUsage();
-                        if (usage == android.media.AudioAttributes.USAGE_MEDIA
-                                || usage == android.media.AudioAttributes.USAGE_GAME
-                                || usage == android.media.AudioAttributes.USAGE_UNKNOWN) {
-                            music = true;
-                            break;
+            String route = "";
+            try {
+                java.util.List<android.media.AudioPlaybackConfiguration> configs =
+                        audioManager.getActivePlaybackConfigurations();
+                for (android.media.AudioPlaybackConfiguration cfg : configs) {
+                    int usage = cfg.getAudioAttributes().getUsage();
+                    if (usage == android.media.AudioAttributes.USAGE_MEDIA
+                            || usage == android.media.AudioAttributes.USAGE_GAME
+                            || usage == android.media.AudioAttributes.USAGE_UNKNOWN) {
+                        music = true;
+                        try {
+                            android.media.AudioDeviceInfo di = cfg.getAudioDeviceInfo();
+                            if (di != null) route = routeName(di);
+                        } catch (Exception ignored) {
                         }
+                        break;
                     }
-                } catch (Exception ignored) {
                 }
+            } catch (Exception ignored) {
             }
             long nowMs = System.currentTimeMillis();
             long delta = lastPollAt == 0 ? 5000
@@ -246,6 +272,7 @@ public class MonitorService extends Service {
             getSharedPreferences("earbud_data", MODE_PRIVATE).edit()
                     .putLong("last_poll_at", nowMs)
                     .putBoolean("last_music_active", music || inCall)
+                    .putString("last_playback_route", route)
                     .apply();
             if (device == null) return;
             if (!inCall && !music) return;

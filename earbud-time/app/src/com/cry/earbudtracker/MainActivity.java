@@ -168,7 +168,17 @@ public class MainActivity extends Activity {
                         + "这段时间出声不会计入。请把 Echotime 电池设为「不限制」"
                         + "并允许自启动/后台活动。";
             }
-            return "\n采样服务运行中。";
+            String route = getSharedPreferences("earbud_data", MODE_PRIVATE)
+                    .getString("last_playback_route", "");
+            boolean playing = getSharedPreferences("earbud_data", MODE_PRIVATE)
+                    .getBoolean("last_music_active", false);
+            if (playing && route.length() > 0) {
+                return "\n采样运行中 · 当前声音输出到：" + route
+                        + (route.startsWith("手机扬声器")
+                            ? "（声音没进耳机！检查蓝牙设备里的「媒体音频」是否打开）" : "");
+            }
+            if (playing) return "\n采样运行中 · 检测到正在播放。";
+            return "\n采样运行中 · 当前未检测到播放。";
         } catch (Exception e) {
             return "";
         }
