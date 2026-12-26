@@ -1828,11 +1828,11 @@ public class MainActivity extends Activity {
     private void cycleTheme() {
         int cur = getSharedPreferences("earbud_data", MODE_PRIVATE)
                 .getInt("theme_palette", 0);
-        int next = (cur + 1) % 6;
+        int next = (cur + 1) % 7;
         getSharedPreferences("earbud_data", MODE_PRIVATE)
                 .edit().putInt("theme_palette", next).apply();
         aurora.setPalette(next);
-        String[] names = {"紫夜", "青冥", "落日", "墨绿", "圣诞夜", "雪夜"};
+        String[] names = {"紫夜", "青冥", "落日", "墨绿", "圣诞夜", "雪夜", "跨年夜"};
         Toast.makeText(this, "主题：" + names[next], Toast.LENGTH_SHORT).show();
     }
 
